@@ -350,3 +350,25 @@ def test_render_pdf_reports_failed_conversion(tmp_path: Path, monkeypatch):
     with pytest.raises(RuntimeError, match="did not produce a PDF"):
         render_pdf(docx, tmp_path / "r.pdf", timeout=60)
     assert not (tmp_path / "r.pdf").exists()
+
+
+def test_render_pdf_hides_system_printers(tmp_path: Path, monkeypatch):
+    """soffice must never query the default printer: on Windows that can pop up a printer dialog."""
+    import subprocess
+
+    import resume_mgmt.render_pdf as rp
+
+    seen = {}
+
+    def fake_run(cmd, **kwargs):
+        seen.update(kwargs["env"])
+        Path(cmd[cmd.index("--outdir") + 1], "r.pdf").write_bytes(b"%PDF-1.4")
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(rp, "require_soffice", lambda: "soffice")
+    monkeypatch.setattr(rp.subprocess, "run", fake_run)
+    docx = tmp_path / "r.docx"
+    Document().save(str(docx))
+    rp.render_pdf(docx, tmp_path / "out.pdf")
+    assert seen["SAL_DISABLE_PRINTERLIST"] == seen["SAL_DISABLE_DEFAULTPRINTER"] == "1"
+    assert "PATH" in seen  # the rest of the environment is kept

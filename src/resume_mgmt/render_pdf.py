@@ -40,6 +40,17 @@ def require_soffice() -> str:
     return soffice
 
 
+def soffice_env() -> dict[str, str]:
+    """The environment for soffice, with system printers hidden from it.
+
+    On startup LibreOffice asks the OS for the default printer to lay out pages.
+    On Windows an offline or network (WSD) default printer makes that pop up a
+    "waiting for printer" dialog, even headless. Without printers it lays out
+    against a virtual device, as on CI, which has none.
+    """
+    return {**os.environ, "SAL_DISABLE_PRINTERLIST": "1", "SAL_DISABLE_DEFAULTPRINTER": "1"}
+
+
 def render_pdf(docx: Path, out: Path, timeout: int = 180) -> Path:
     soffice = require_soffice()
     with tempfile.TemporaryDirectory() as tmp:
@@ -57,7 +68,7 @@ def render_pdf(docx: Path, out: Path, timeout: int = 180) -> Path:
             str(tmp_dir),
             str(docx.resolve()),
         ]
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=soffice_env())
         produced = tmp_dir / f"{docx.stem}.pdf"
         if not produced.is_file():
             raise RuntimeError(f"soffice did not produce a PDF (exit {result.returncode}): {result.stderr.strip()}")
