@@ -147,6 +147,15 @@ def _check_inbox(bank: Bank) -> None:
             bank.warnings.append(Issue(item.path, item.error))
 
 
+def _check_seen(bank: Bank) -> None:
+    """jobs/seen.jsonl is written by `rmgr find`; a hand edit that breaks it is an error."""
+    from .finder.seen import SEEN_PATH, load_seen
+
+    _, errors = load_seen(bank.root / SEEN_PATH)
+    for msg in errors:
+        bank.errors.append(Issue(SEEN_PATH.as_posix(), msg))
+
+
 def _rel_dir(bank: Bank, path: Path) -> str:
     return path.relative_to(bank.root).as_posix()
 
@@ -161,4 +170,5 @@ def validate(root: Path) -> Bank:
     _check_tailored(bank)
     _check_applications(bank)
     _check_inbox(bank)
+    _check_seen(bank)
     return bank

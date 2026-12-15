@@ -19,6 +19,7 @@ This repo is the tool. Your bank lives in a **separate private repo** that pins 
 | A fictional sample bank to try everything on (deployed as the live demo by `.github/workflows/sample-site.yml`) | `examples/sample-bank/` |
 | A reference publish workflow (bank repo → public Pages repo) | `examples/workflows/publish-site.yml` |
 | Posting format for an external job finder | `docs/job-posting-contract.md` |
+| Built-in job finder (`rmgr find`) | `docs/job-finder.md` |
 
 ## Try it
 
