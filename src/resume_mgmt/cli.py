@@ -189,6 +189,71 @@ def inbox(root: Path = RootOption, as_json: bool = typer.Option(False, "--json",
     typer.secho(f"{len(items)} postings, {fresh} new", fg=typer.colors.CYAN)
 
 
+@app.command()
+def find(
+    root: Path = RootOption,
+    dry_run: bool = typer.Option(False, "--dry-run", help="Don't record anything in jobs/seen.jsonl"),
+    show: list[str] = typer.Option(["new"], help="Statuses to list: new, seen, inbox, applied (repeatable)"),
+    title: str = typer.Option(None, help="Only list postings whose title contains this (case-insensitive)"),
+    limit: int = typer.Option(50, help="List at most this many postings (0 = all)"),
+    as_json: bool = typer.Option(False, "--json", help="Machine-readable output (every posting)"),
+    body: bool = typer.Option(False, help="With --json: include each posting's description as Markdown"),
+) -> None:
+    """Fetch the boards in jobs/search.yaml and list postings not seen, applied to, or in the inbox yet."""
+    from .finder.find import FinderConfigError
+    from .finder.find import find as run_find
+
+    import sys
+
+    for stream in (sys.stdout, sys.stderr):  # posting titles can hold characters the console can't
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
+    bank = _load_ok(root)
+
+    def progress(board) -> None:
+        if not as_json:
+            e = board.entry
+            if board.error:
+                typer.secho(f"error    {e.ats}:{e.board} ({e.company}): {board.error}", fg=typer.colors.RED, err=True)
+            else:
+                typer.echo(f"fetched  {e.ats}:{e.board} ({e.company}): {board.count} postings", err=True)
+
+    try:
+        report = run_find(bank, dry_run=dry_run, on_board=progress)
+    except FinderConfigError as e:
+        typer.secho(str(e), fg=typer.colors.RED)
+        raise typer.Exit(1)
+
+    if as_json:
+        # ASCII-escaped: a Windows pipe defaults to a legacy code page that can't hold posting text.
+        typer.echo(json.dumps(report.to_dict(body), indent=2))
+    else:
+        rows = [f for f in report.found if f.status in show and (not title or title.lower() in f.posting.title.lower())]
+        shown = rows[:limit] if limit else rows
+        if shown:
+            typer.echo()
+        for f in shown:
+            p = f.posting
+            where = "remote" if p.remote else (p.location or "?")
+            posted = p.posted.isoformat() if p.posted else "?"
+            tag = "" if f.status == "new" else f"[{f.status}{f' {f.match}' if f.match else ''}] "
+            typer.echo(f"{posted}  {p.company}: {p.title}  ({where}{f', {p.salary}' if p.salary else ''})")
+            typer.echo(f"            {tag}{p.url}")
+        c = report.counts()
+        listed = f"; listed {len(shown)} of {len(rows)}" if len(shown) < len(rows) else ""
+        typer.secho(
+            f"\n{len(report.found)} postings from {len(report.boards) - len(report.failed)}/{len(report.boards)} boards: "
+            f"{c['new']} new, {c['seen']} seen before, {c['inbox']} in inbox, {c['applied']} applied{listed}",
+            fg=typer.colors.CYAN,
+        )
+        if report.seen_written:
+            typer.echo("recorded in jobs/seen.jsonl")
+        elif dry_run:
+            typer.echo("dry run: jobs/seen.jsonl not changed")
+    if report.failed:
+        raise typer.Exit(1)
+
+
 @build_app.command("resume")
 def build_resume(app_dir: Path = AppDirArg, root: Path = RootOption, pdf: bool = typer.Option(True, help="Also build the PDF (needs LibreOffice)")) -> None:
     """Render resume.yaml to .docx, .pdf, .md and .txt in the application folder."""

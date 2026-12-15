@@ -1,0 +1,49 @@
+{
+  "$defs": {
+    "WatchEntry": {
+      "additionalProperties": false,
+      "description": "One company to watch, and the public job board its postings live on.",
+      "properties": {
+        "company": {
+          "title": "Company",
+          "type": "string"
+        },
+        "ats": {
+          "enum": [
+            "greenhouse",
+            "lever",
+            "ashby"
+          ],
+          "title": "Ats",
+          "type": "string"
+        },
+        "board": {
+          "description": "Board name in the job board's URL, e.g. 'acme' in boards.greenhouse.io/acme",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+          "title": "Board",
+          "type": "string"
+        }
+      },
+      "required": [
+        "company",
+        "ats",
+        "board"
+      ],
+      "title": "WatchEntry",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "jobs/search.yaml: what `rmgr find` fetches.",
+  "properties": {
+    "watchlist": {
+      "items": {
+        "$ref": "#/$defs/WatchEntry"
+      },
+      "title": "Watchlist",
+      "type": "array"
+    }
+  },
+  "title": "SearchConfig",
+  "type": "object"
+}

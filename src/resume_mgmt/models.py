@@ -316,6 +316,50 @@ class ApplicationStatus(Strict):
     notes: str | None = None
 
 
+# --- jobs/search.yaml (job finder) ---------------------------------------------
+
+Ats = Literal["greenhouse", "lever", "ashby"]
+
+
+class WatchEntry(Strict):
+    """One company to watch, and the public job board its postings live on."""
+
+    company: str
+    ats: Ats
+    board: str = Field(
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$",
+        description="Board name in the job board's URL, e.g. 'acme' in boards.greenhouse.io/acme",
+    )
+
+
+class SeenRecord(Strict):
+    """One line of jobs/seen.jsonl: a posting `rmgr find` has fetched before."""
+
+    key: Slug
+    url: str
+    company: str
+    title: str
+    first_seen: date
+    last_seen: date
+    decision: Literal["unreviewed"] = "unreviewed"
+
+
+class SearchConfig(Strict):
+    """jobs/search.yaml: what `rmgr find` fetches."""
+
+    watchlist: list[WatchEntry] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _unique_boards(self) -> SearchConfig:
+        seen: set[tuple[str, str]] = set()
+        for w in self.watchlist:
+            key = (w.ats, w.board.lower())
+            if key in seen:
+                raise ValueError(f"watchlist lists {w.ats} board '{w.board}' twice")
+            seen.add(key)
+        return self
+
+
 # Files whose schema is exported, keyed by schema file stem.
 EXPORTED_SCHEMAS: dict[str, type[BaseModel]] = {
     "profile": Profile,
@@ -328,4 +372,5 @@ EXPORTED_SCHEMAS: dict[str, type[BaseModel]] = {
     "tailored-resume": TailoredResume,
     "application-status": ApplicationStatus,
     "posting": PostingMeta,
+    "search": SearchConfig,
 }

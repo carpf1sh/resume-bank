@@ -143,6 +143,35 @@ def dedupe_key(company: str, title: str) -> str:
     return f"{slugify(company, 3)}/{slugify(title, 10)}"
 
 
+class DedupeIndex:
+    """Postings already known, matched by normalized URL or by company + title.
+
+    The rules of docs/job-posting-contract.md, shared by `rmgr inbox` and `rmgr find`.
+    """
+
+    def __init__(self) -> None:
+        self._by_url: dict[str, str] = {}
+        self._by_key: dict[str, str] = {}
+
+    def match(self, url: str | None, company: str, title: str) -> str | None:
+        """Label of the first known posting this one duplicates, if any."""
+        u = normalize_url(url)
+        return (self._by_url.get(u) if u else None) or self._by_key.get(dedupe_key(company, title))
+
+    def add(self, label: str, url: str | None, company: str, title: str) -> None:
+        """Remember a posting. An earlier label for the same URL or key wins."""
+        if (u := normalize_url(url)) is not None:
+            self._by_url.setdefault(u, label)
+        self._by_key.setdefault(dedupe_key(company, title), label)
+
+    @classmethod
+    def from_applications(cls, statuses: dict[str, ApplicationStatus]) -> DedupeIndex:
+        index = cls()
+        for folder, st in statuses.items():
+            index.add(folder, st.url, st.company, st.title)
+        return index
+
+
 @dataclass
 class LogEntry:
     folder: str
@@ -198,13 +227,7 @@ def read_inbox(root: Path, statuses: dict[str, ApplicationStatus]) -> list[Inbox
     A posting is a duplicate when its URL or its company + title matches an
     existing application (or an earlier inbox file).
     """
-    by_url: dict[str, str] = {}
-    by_key: dict[str, str] = {}
-    for folder, st in statuses.items():
-        if (u := normalize_url(st.url)) is not None:
-            by_url[u] = folder
-        by_key[dedupe_key(st.company, st.title)] = folder
-
+    index = DedupeIndex.from_applications(statuses)
     items: list[InboxItem] = []
     for path in sorted((root / "jobs" / "inbox").glob("*.md")):
         rel = path.relative_to(root).as_posix()
@@ -218,12 +241,8 @@ def read_inbox(root: Path, statuses: dict[str, ApplicationStatus]) -> list[Inbox
             errs = "; ".join(f"{'.'.join(str(p) for p in err['loc']) or '(root)'}: {err['msg']}" for err in e.errors())
             items.append(InboxItem(rel, None, errs))
             continue
-        u, key = normalize_url(posting.url), dedupe_key(posting.company, posting.title)
-        item = InboxItem(rel, posting, duplicate_of=(by_url.get(u) if u else None) or by_key.get(key))
-        if u is not None:
-            by_url.setdefault(u, rel)
-        by_key.setdefault(key, rel)
-        items.append(item)
+        items.append(InboxItem(rel, posting, duplicate_of=index.match(posting.url, posting.company, posting.title)))
+        index.add(rel, posting.url, posting.company, posting.title)
     return items
 
 

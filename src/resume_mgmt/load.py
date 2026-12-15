@@ -17,6 +17,7 @@ from .models import (
     Profile,
     Project,
     Role,
+    SearchConfig,
     SkillsTaxonomy,
     TailoredResume,
 )
@@ -45,6 +46,7 @@ class Bank:
     projects: dict[str, Project] = field(default_factory=dict)
     tailored: dict[str, TailoredResume] = field(default_factory=dict)
     statuses: dict[str, ApplicationStatus] = field(default_factory=dict)
+    search: SearchConfig | None = None  # jobs/search.yaml, optional
     # Repo-relative path each id was loaded from.
     paths: dict[str, str] = field(default_factory=dict)
     errors: list[Issue] = field(default_factory=list)
@@ -127,5 +129,8 @@ def load_bank(root: Path) -> Bank:
     for path in sorted((root / "applications").glob("*/status.yaml")):
         if (st := _read(bank, path, ApplicationStatus)) is not None:
             bank.statuses[_rel(root, path.parent)] = st
+
+    if (path := root / "jobs" / "search.yaml").is_file():
+        bank.search = _read(bank, path, SearchConfig)
 
     return bank

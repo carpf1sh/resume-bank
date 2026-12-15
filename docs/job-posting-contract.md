@@ -1,6 +1,6 @@
 # Job-posting contract (`jobs/inbox/`)
 
-This is the seam between a job finder and this repo. A job finder can be a separate repo, a script, or a scheduled Claude routine. Its only job here is to write files in this shape into `jobs/inbox/`. `/tailor` picks them up from there.
+This is the seam between a job finder and this repo. A job finder can be a separate repo, a script, a scheduled Claude routine, or the built-in `rmgr find` ([job-finder.md](job-finder.md)). Its only job here is to write files in this shape into `jobs/inbox/`. `/tailor` picks them up from there.
 
 ## File
 
